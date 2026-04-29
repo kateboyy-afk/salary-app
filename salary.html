@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Salary App Pro</title>
+
+
+
+<style>
+
+body { font-family:-apple-system; margin:0; background:#f2f2f7; }
+
+
+
+.header { background:#000; color:#fff; padding:15px; text-align:center; font-weight:bold; }
+
+
+
+.container { padding:10px; }
+
+
+
+select, button {
+
+  width:100%; padding:10px; border-radius:10px; margin-top:5px;
+
+}
+
+
+
+.card {
+
+  background:#fff; border-radius:12px; padding:10px; margin-bottom:10px;
+
+}
+
+
+
+/* calendar */
+
+.calendar {
+
+  display:grid;
+
+  grid-template-columns: repeat(7,1fr);
+
+  gap:5px;
+
+}
+
+.day {
+
+  background:#fff;
+
+  padding:10px;
+
+  text-align:center;
+
+  border-radius:10px;
+
+  font-size:12px;
+
+}
+
+.day.hasData { background:#d1f5d3; }
+
+.day.today { border:2px solid #007aff; }
+
+
+
+/* chart */
+
+canvas { width:100%; background:#fff; border-radius:12px; margin-top:10px; }
+
+</style>
+
+</head>
+
+
+
+<body>
+
+
+
+<div class="header">💰 Salary Pro</div>
+
+
+
+<div class="container">
+
+
+
+<!-- FILTER -->
+
+<div class="card">
+
+<select id="monthFilter" onchange="renderAll()">
+
+<option value="">เลือกเดือน (รอบ 25)</option>
+
+</select>
+
+</div>
+
+
+
+<!-- SUMMARY -->
+
+<div class="card">
+
+รวมรายได้: <b id="total">0</b> บาท
+
+</div>
+
+
+
+<!-- CHART -->
+
+<canvas id="chart" height="200"></canvas>
+
+
+
+<!-- CALENDAR -->
+
+<div class="card">
+
+<div id="calendar" class="calendar"></div>
+
+</div>
+
+
+
+<button onclick="saveData()">💾 บันทึก</button>
+
+<button onclick="loadData()">📂 โหลด</button>
+
+
+
+</div>
+
+
+
+<script>
+
+let data = [];
+
+
+
+function getSalaryMonth(dateStr){
+
+  if(!dateStr) return "";
+
+  let d = new Date(dateStr);
+
+  if(d.getDate()>25) d.setMonth(d.getMonth()+1);
+
+  return d.toLocaleString('th-TH',{month:'short',year:'numeric'});
+
+}
+
+
+
+// ===== CALENDAR =====
+
+function renderCalendar(){
+
+  let cal = document.getElementById("calendar");
+
+  cal.innerHTML = "";
+
+
+
+  let now = new Date();
+
+  let year = now.getFullYear();
+
+  let month = now.getMonth();
+
+
+
+  let days = new Date(year, month+1, 0).getDate();
+
+
+
+  for(let i=1;i<=days;i++){
+
+    let dStr = `${year}-${String(month+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+
+
+
+    let div = document.createElement("div");
+
+    div.className = "day";
+
+    div.innerText = i;
+
+
+
+    if(data.find(d=>d.date===dStr)){
+
+      div.classList.add("hasData");
+
+    }
+
+
+
+    if(i===now.getDate()){
+
+      div.classList.add("today");
+
+    }
+
+
+
+    div.onclick = ()=>editDay(dStr);
+
+
+
+    cal.appendChild(div);
+
+  }
+
+}
+
+
+
+// ===== EDIT DAY =====
+
+function editDay(date){
+
+  let shift = prompt("Shift: 707=บ่าย, 723=ดึก, 1430=ควบ");
+
+  let late = prompt("Late minutes:");
+
+  let adj = prompt("Adjustment:");
+
+  let loc = prompt("Location:");
+
+
+
+  data = data.filter(d=>d.date!==date);
+
+
+
+  data.push({
+
+    date:date,
+
+    shift:Number(shift||0),
+
+    late:Number(late||0),
+
+    adj:Number(adj||0),
+
+    loc:loc||""
+
+  });
+
+
+
+  renderAll();
+
+}
+
+
+
+// ===== CALC =====
+
+function calcIncome(d){
+
+  let penalty = 0;
+
+
+
+  if(d.late>7 && d.late<=15){
+
+    penalty = d.late*3;
+
+  } else if(d.late>15){
+
+    let extra = d.late-15;
+
+    penalty = 200 + Math.min(extra,50)*3 + Math.max(extra-50,0)*5;
+
+  }
+
+
+
+  return d.shift - penalty + d.adj;
+
+}
+
+
+
+// ===== SUMMARY =====
+
+function calcTotal(){
+
+  let total = 0;
+
+  let selected = document.getElementById("monthFilter").value;
+
+
+
+  data.forEach(d=>{
+
+    let m = getSalaryMonth(d.date);
+
+    if(!selected || m===selected){
+
+      total += calcIncome(d);
+
+    }
+
+  });
+
+
+
+  document.getElementById("total").innerText = total.toLocaleString();
+
+}
+
+
+
+// ===== CHART =====
+
+function renderChart(){
+
+  let ctx = document.getElementById("chart").getContext("2d");
+
+  ctx.clearRect(0,0,400,200);
+
+
+
+  let monthly = {};
+
+
+
+  data.forEach(d=>{
+
+    let m = getSalaryMonth(d.date);
+
+    if(!monthly[m]) monthly[m]=0;
+
+    monthly[m]+=calcIncome(d);
+
+  });
+
+
+
+  let keys = Object.keys(monthly);
+
+  let values = Object.values(monthly);
+
+
+
+  let max = Math.max(...values,1);
+
+
+
+  keys.forEach((k,i)=>{
+
+    let x = i*60+20;
+
+    let h = (values[i]/max)*150;
+
+
+
+    ctx.fillRect(x,180-h,40,h);
+
+    ctx.fillText(k,x,195);
+
+  });
+
+}
+
+
+
+// ===== FILTER =====
+
+function updateMonthFilter(){
+
+  let select = document.getElementById("monthFilter");
+
+  let months = [...new Set(data.map(d=>getSalaryMonth(d.date)))];
+
+
+
+  let current = select.value;
+
+
+
+  select.innerHTML = '<option value="">เลือกเดือน</option>';
+
+
+
+  months.forEach(m=>{
+
+    let o=document.createElement("option");
+
+    o.value=m;
+
+    o.textContent=m;
+
+    select.appendChild(o);
+
+  });
+
+
+
+  select.value=current;
+
+}
+
+
+
+// ===== STORAGE =====
+
+function saveData(){
+
+  localStorage.setItem("salaryData",JSON.stringify(data));
+
+  alert("saved");
+
+}
+
+
+
+function loadData(){
+
+  data = JSON.parse(localStorage.getItem("salaryData")||"[]");
+
+  renderAll();
+
+}
+
+
+
+// ===== RENDER ALL =====
+
+function renderAll(){
+
+  updateMonthFilter();
+
+  calcTotal();
+
+  renderChart();
+
+  renderCalendar();
+
+}
+
+
+
+// init
+
+loadData();
+
+
+
+</script>
+
+
+
+</body>
+
+</html>
